@@ -1,0 +1,24 @@
+# restuff_inparadise runtime configuration.
+#
+# This file is read from the executable's directory at startup. Edit any value
+# and relaunch to change behavior. Values here override the built-in defaults;
+# command-line arguments (e.g. --fullscreen=true) override this file.
+#
+# A copy is staged next to the executable on build only when one isn't already
+# there, so your edits survive rebuilds. Delete the staged copy to restore
+# these defaults.
+
+# GPU emulation plugin loaded at startup. This recomp renders through the SDK's
+# emulated Xenos GPU, which the SDK now loads as a runtime plugin (rexgpu-xenos)
+# rather than building it into the runtime. Leave this as "xenos"; an empty
+# value disables GPU emulation (nothing renders).
+gpu_plugin = "xenos"
+
+# Window mode. false = windowed, true = fullscreen. The SDK defaults to
+# fullscreen; this project ships windowed.
+fullscreen = false
+
+# Startup window size in logical pixels (only used when fullscreen = false).
+# 0 lets the app pick its default (1280x720).
+window_width = 1280
+window_height = 720

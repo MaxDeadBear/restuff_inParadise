@@ -6,10 +6,17 @@
 
 #include <filesystem>
 
+#include <imgui.h>
+
 #include <rex/filesystem.h>
+#include <rex/input/input_system.h>
 #include <rex/rex_app.h>
 #include <rex/runtime.h>
+#include <rex/ui/imgui_drawer.h>
+#include <rex/ui/window.h>
+#include <rex/ui/windowed_app_context.h>
 
+#include "achievements_menu.h"
 #include "audio/xaudio2_audio_system.h"
 
 class RestuffInparadiseApp : public rex::ReXApp {
@@ -32,6 +39,49 @@ class RestuffInparadiseApp : public rex::ReXApp {
     config.audio_factory = [](rex::runtime::FunctionDispatcher* fd) {
       return xaudio2::XAudio2AudioSystem::Create(fd);
     };
+
+    // The new SDK extracted Xenos GPU emulation into a runtime-loaded plugin
+    // (rexgpu-xenos). This project renders through that emulated GPU rather
+    // than its own renderer, so the plugin must be loaded. config.gpu_plugin is
+    // pre-populated from the `gpu_plugin` cvar (CLI / restuff_inparadise.toml),
+    // so only default it here when nothing set it -- the recomp then renders
+    // even with no config file present. CMake stages rexgpu-xenos next to the
+    // exe (see GPU_PLUGINS xenos in CMakeLists.txt).
+    if (config.gpu_plugin.empty()) {
+      config.gpu_plugin = "xenos";
+    }
+  }
+
+  // Register the per-frame achievements input watcher (closes the overlay on
+  // controller B). The ImGui drawer is live here; the input system is supplied
+  // later in OnPostSetup. See achievements_menu.cpp.
+  void OnCreateDialogs(rex::ui::ImGuiDrawer* drawer) override {
+    restuff::Achievements().AttachWatcher(drawer);
+  }
+
+  // Bridge the guest "Achievements" menu (XamShowAchievementsUI, intercepted in
+  // achievements_menu.cpp) to the SDK's built-in achievements overlay: guest
+  // A opens it, controller B closes it. Wired here because window(),
+  // app_context() and the input system are all live after setup.
+  void OnPostSetup() override {
+    auto* input_sys = static_cast<rex::input::InputSystem*>(runtime()->input_system());
+    restuff::Achievements().Bind(window(), &app_context(), input_sys);
+
+    // Keep guest input "active" while our achievements overlay is open so the
+    // B-watcher / left-stick reads see the real controller regardless of mouse
+    // position (the SDK otherwise zeroes input reads when the mouse captures an
+    // overlay). The guest itself stays locked via the input hooks in
+    // achievements_menu.cpp; outside our overlay, fall back to the SDK's
+    // mouse-capture gating so its own overlays behave as before.
+    if (input_sys) {
+      input_sys->SetActiveCallback([this]() {
+        if (restuff::Achievements().ShouldSuppressGuestInput()) {
+          return true;
+        }
+        auto* drawer = imgui_drawer();
+        return !drawer || !drawer->GetIO().WantCaptureMouse;
+      });
+    }
   }
 
   // Default the game data root to the project's assets folder when
